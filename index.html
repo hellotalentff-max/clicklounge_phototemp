@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Click Lounge Studio — Photo Strip Editor</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,400&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg-deep: #181818;
+  --bg-panel: #1f1f1f;
+  --bg-card: #272727;
+  --border: #333;
+  --border-light: #3f3f3f;
+  --text-primary: #f2ede6;
+  --text-muted: #888;
+  --text-faint: #555;
+  --accent: #c9a96e;
+  --accent-dim: #8a6e3e;
+  --accent-glow: rgba(201,169,110,0.15);
+  --select-color: #c9a96e;
+  --danger: #e07070;
+}
+
+html, body { height: 100%; background: var(--bg-deep); color: var(--text-primary); font-family: 'DM Sans', sans-serif; overflow: hidden; }
+
+.app { display: grid; grid-template-columns: 270px 1fr; grid-template-rows: 56px 1fr; height: 100vh; }
+
+/* TOP BAR */
+.topbar {
+  grid-column: 1 / -1;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 24px; gap: 16px;
+}
+.brand { display: flex; align-items: center; gap: 10px; flex: 1; }
+.brand-name { font-family: 'Playfair Display', serif; font-size: 17px; color: var(--accent); letter-spacing: .02em; }
+.brand-sub { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--text-muted); letter-spacing: .12em; text-transform: uppercase; }
+.topbar-actions { display: flex; gap: 8px; }
+
+.btn {
+  font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500;
+  padding: 7px 16px; border-radius: 6px; border: 1px solid var(--border-light);
+  background: transparent; color: var(--text-muted); cursor: pointer;
+  transition: all .15s; letter-spacing: .02em; white-space: nowrap;
+}
+.btn:hover { background: var(--bg-card); color: var(--text-primary); border-color: #555; }
+.btn-gold { background: var(--accent); border-color: var(--accent); color: #1a1200; font-weight: 600; }
+.btn-gold:hover { background: #d9bc84; border-color: #d9bc84; color: #1a1200; }
+.btn-danger { color: var(--danger); border-color: #4a2828; }
+.btn-danger:hover { background: #2e1a1a; border-color: var(--danger); color: #ffaaaa; }
+.btn-sm { padding: 5px 10px; font-size: 11px; }
+
+/* SIDEBAR */
+.sidebar { background: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+.sidebar-scroll { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+.sidebar-scroll::-webkit-scrollbar { width: 4px; }
+.sidebar-scroll::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+
+.section { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.section-label { font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: .15em; text-transform: uppercase; color: var(--text-faint); margin-bottom: 8px; }
+
+/* Upload */
+.upload-zone { border: 1.5px dashed var(--border-light); border-radius: 8px; padding: 14px 10px; text-align: center; cursor: pointer; transition: all .2s; background: var(--bg-card); }
+.upload-zone:hover, .upload-zone.dragover { border-color: var(--accent); background: var(--accent-glow); }
+.upload-zone .uz-icon { font-size: 22px; margin-bottom: 4px; display: block; }
+.upload-zone p { font-size: 11px; color: var(--text-muted); line-height: 1.5; }
+.upload-zone strong { color: var(--text-primary); font-weight: 500; display: block; font-size: 12px; }
+
+/* Thumbs */
+.thumb-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; padding: 8px 14px; }
+.thumb-wrap { position: relative; aspect-ratio: 4/3; border-radius: 5px; overflow: hidden; cursor: grab; border: 1.5px solid transparent; transition: all .15s; }
+.thumb-wrap:hover { border-color: var(--accent); transform: scale(1.04); }
+.thumb-wrap:active { cursor: grabbing; transform: scale(.97); }
+.thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.thumb-del { position: absolute; top: 2px; right: 2px; width: 16px; height: 16px; background: rgba(0,0,0,.7); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 9px; color: #fff; opacity: 0; transition: opacity .15s; cursor: pointer; border: none; }
+.thumb-wrap:hover .thumb-del { opacity: 1; }
+.no-photos { grid-column: 1/-1; padding: 8px 0; text-align: center; font-size: 11px; color: var(--text-faint); font-family: 'DM Mono', monospace; line-height: 1.7; }
+
+/* Filters */
+.filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.filter-pill { font-family: 'DM Mono', monospace; font-size: 10px; padding: 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-muted); cursor: pointer; text-align: center; transition: all .15s; letter-spacing: .03em; }
+.filter-pill:hover { border-color: var(--accent-dim); color: var(--accent); }
+.filter-pill.active { border-color: var(--accent); background: var(--accent-glow); color: var(--accent); }
+
+/* Adjust controls panel */
+.adjust-panel { display: flex; flex-direction: column; gap: 8px; }
+.adjust-row { display: flex; align-items: center; gap: 8px; }
+.adjust-label { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--text-faint); width: 34px; flex-shrink: 0; }
+.adjust-slider { flex: 1; accent-color: var(--accent); height: 3px; cursor: pointer; }
+.adjust-val { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--accent); width: 30px; text-align: right; }
+.adjust-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 2px; }
+
+.selected-info { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--text-faint); padding: 5px 8px; background: var(--bg-card); border-radius: 5px; border: 1px solid var(--border); min-height: 28px; display: flex; align-items: center; }
+.selected-info.has-slot { color: var(--accent); border-color: var(--accent-dim); }
+
+/* MAIN */
+.main { display: flex; flex-direction: column; overflow: hidden; background: var(--bg-deep); }
+.canvas-wrap { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 28px; }
+
+/* 5x7 paper = 480×672px at 96dpi */
+.paper { width: 480px; height: 672px; background: #f8f6f2; position: relative; flex-shrink: 0; box-shadow: 0 20px 60px rgba(0,0,0,.8), 0 4px 16px rgba(0,0,0,.5); border-radius: 2px; }
+
+.strip-col { position: absolute; top: 12px; bottom: 42px; display: flex; flex-direction: column; }
+.strip-col:nth-child(1) { left: 9px; width: 146px; }
+.strip-col:nth-child(2) { left: 167px; width: 146px; }
+.strip-col:nth-child(3) { left: 325px; width: 146px; }
+
+/* Slots */
+.photo-slot {
+  flex: 1; margin: 3px 0; border-radius: 9px; overflow: hidden;
+  position: relative; cursor: pointer;
+  border: 2px solid transparent; transition: border-color .15s;
+  user-select: none;
+}
+.photo-slot:hover { box-shadow: inset 0 0 0 1px rgba(201,169,110,.35); }
+.photo-slot.drag-over { border-color: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-glow); }
+.photo-slot.selected { border-color: var(--select-color); }
+.photo-slot.editing { border-color: #7cb8ff; cursor: move; }
+
+/* Placeholder */
+.slot-placeholder { width: 100%; height: 100%; position: relative; overflow: hidden; }
+.slot-placeholder .sky { position: absolute; inset: 0; background: linear-gradient(180deg,#7ec8e8 0%,#b8dff0 50%,#d0eefc 100%); }
+.slot-placeholder .cloud1 { position: absolute; top: 14%; left: 14%; width: 38%; height: 32%; background: rgba(255,255,255,.95); border-radius: 50%; box-shadow: 20px -6px 0 10px rgba(255,255,255,.9),32px 2px 0 4px rgba(255,255,255,.85); }
+.slot-placeholder .hill1 { position: absolute; bottom: 0; left: -8%; width: 116%; height: 50%; background: linear-gradient(180deg,#70a828 0%,#4a8010 50%,#305808 100%); border-radius: 60% 60% 0 0; }
+.slot-placeholder .hill2 { position: absolute; bottom: 0; left: -15%; width: 80%; height: 35%; background: linear-gradient(180deg,#58901c 0%,#386008 100%); border-radius: 55% 70% 0 0; }
+.slot-placeholder .hill3 { position: absolute; bottom: 0; right: -10%; width: 65%; height: 28%; background: linear-gradient(180deg,#487818 0%,#2c4e08 100%); border-radius: 70% 50% 0 0; }
+
+/* Photo canvas inside slot — this is what gets panned/zoomed */
+.slot-canvas {
+  position: absolute; inset: 0;
+  overflow: hidden;
+  border-radius: 7px;
+  display: none;
+}
+.slot-canvas img {
+  position: absolute;
+  transform-origin: 0 0;
+  /* transform set by JS: translate(x,y) scale(s) */
+  will-change: transform;
+  pointer-events: none;
+  display: block;
+  /* natural size; JS sets width to fill slot then allows zoom */
+}
+
+/* edit mode hint overlay */
+.slot-edit-hint {
+  position: absolute; bottom: 4px; left: 0; right: 0;
+  text-align: center; font-size: 9px; color: rgba(255,255,255,.8);
+  font-family: 'DM Mono', monospace;
+  pointer-events: none; letter-spacing: .05em;
+  text-shadow: 0 1px 3px rgba(0,0,0,.8);
+  opacity: 0; transition: opacity .2s;
+}
+.photo-slot.editing .slot-edit-hint { opacity: 1; }
+
+/* hover icon */
+.slot-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0); transition: background .15s; border-radius: 7px; pointer-events: none; }
+.photo-slot:not(.editing):hover .slot-overlay { background: rgba(201,169,110,.1); }
+.slot-overlay span { font-size: 18px; opacity: 0; transition: opacity .15s; }
+.photo-slot:not(.editing):not(.has-photo):hover .slot-overlay span { opacity: .7; }
+
+/* Logo */
+.logo-strip { position: absolute; bottom: 0; left: 0; right: 0; height: 42px; display: flex; border-top: .5px solid #ddd; }
+.logo-cell { flex: 1; display: flex; align-items: center; justify-content: center; border-right: .5px solid #eee; }
+.logo-cell:last-child { border-right: none; }
+
+/* Toast */
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(8px); background: #2a2a2a; border: 1px solid var(--border-light); color: var(--text-primary); font-family: 'DM Mono', monospace; font-size: 11px; padding: 8px 18px; border-radius: 20px; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 9999; white-space: nowrap; box-shadow: 0 4px 20px rgba(0,0,0,.5); }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+@media (max-height: 750px) { .paper { transform: scale(.85); transform-origin: center; } }
+@media (max-height: 620px) { .paper { transform: scale(.7); transform-origin: center; } }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- TOP BAR -->
+<header class="topbar">
+  <div class="brand">
+    <svg width="32" height="32" viewBox="0 0 40 40" fill="none">
+      <rect x="4" y="12" width="28" height="20" rx="3" stroke="#c9a96e" stroke-width="1.8" fill="none"/>
+      <circle cx="18" cy="22" r="6" stroke="#c9a96e" stroke-width="1.5" fill="none"/>
+      <circle cx="18" cy="22" r="2.5" fill="#c9a96e"/>
+      <rect x="12" y="7" width="8" height="6" rx="2" fill="#c9a96e"/>
+      <circle cx="28" cy="16" r="1.5" fill="#c9a96e"/>
+    </svg>
+    <div>
+      <div class="brand-name">Click Lounge Studio</div>
+      <div class="brand-sub">Photo Strip Editor · 5×7 in</div>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <button class="btn btn-danger" onclick="clearAll()">Clear All</button>
+    <button class="btn btn-gold" onclick="downloadStrip()">⬇ Download 5×7</button>
+  </div>
+</header>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sidebar-scroll">
+
+    <div class="section">
+      <div class="section-label">Upload Photos</div>
+      <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+        <span class="uz-icon">📷</span>
+        <p><strong>Click or drag photos here</strong>JPG · PNG · WEBP</p>
+      </div>
+      <input type="file" id="fileInput" accept="image/*" multiple style="display:none">
+    </div>
+
+    <div class="thumb-grid" id="thumbGrid">
+      <div class="no-photos">No photos yet.<br>Upload above ↑</div>
+    </div>
+
+    <!-- Adjust selected slot -->
+    <div class="section" id="adjustSection">
+      <div class="section-label">📐 Adjust Selected Slot</div>
+      <div class="selected-info" id="selectedInfo">Click a slot to select it</div>
+
+      <div class="adjust-panel" id="adjustPanel" style="margin-top:10px;opacity:.4;pointer-events:none;">
+        <div class="adjust-row">
+          <span class="adjust-label">Zoom</span>
+          <input type="range" class="adjust-slider" id="zoomSlider" min="50" max="300" value="100" step="1">
+          <span class="adjust-val" id="zoomVal">100%</span>
+        </div>
+        <div class="adjust-row">
+          <span class="adjust-label">Left ↔</span>
+          <input type="range" class="adjust-slider" id="panXSlider" min="-200" max="200" value="0" step="1">
+          <span class="adjust-val" id="panXVal">0</span>
+        </div>
+        <div class="adjust-row">
+          <span class="adjust-label">Top ↕</span>
+          <input type="range" class="adjust-slider" id="panYSlider" min="-200" max="200" value="0" step="1">
+          <span class="adjust-val" id="panYVal">0</span>
+        </div>
+        <div class="adjust-btns">
+          <button class="btn btn-sm" onclick="resetAdjust()">↺ Reset</button>
+          <button class="btn btn-sm" onclick="fitToSlot()">⊡ Fit</button>
+        </div>
+        <div style="font-size:10px;color:var(--text-faint);font-family:'DM Mono',monospace;line-height:1.6;margin-top:4px;">
+          Drag photo inside slot<br>Scroll to zoom · Pinch on touch
+        </div>
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="section">
+      <div class="section-label">Filters</div>
+      <div class="filter-grid">
+        <button class="filter-pill active" data-filter="none">Original</button>
+        <button class="filter-pill" data-filter="grayscale(100%)">B&amp;W</button>
+        <button class="filter-pill" data-filter="grayscale(100%) contrast(1.25) brightness(1.05)">B&amp;W Vivid</button>
+        <button class="filter-pill" data-filter="sepia(85%)">Sepia</button>
+        <button class="filter-pill" data-filter="contrast(1.3) saturate(1.4)">Vivid</button>
+        <button class="filter-pill" data-filter="brightness(1.15) contrast(.88) saturate(.6)">Faded</button>
+        <button class="filter-pill" data-filter="hue-rotate(195deg) saturate(1.2)">Cool</button>
+        <button class="filter-pill" data-filter="hue-rotate(345deg) saturate(1.3) brightness(1.08)">Warm</button>
+      </div>
+      <div style="display:flex;gap:5px;margin-top:8px;">
+        <button class="btn btn-sm" style="flex:1" onclick="clearSelected()">🗑 Clear Slot</button>
+        <button class="btn btn-sm" style="flex:1" onclick="applyFilterToAll()">✦ All Slots</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">How to Use</div>
+      <div style="font-size:10px;color:var(--text-faint);line-height:1.85;font-family:'DM Mono',monospace;">
+        1. Upload photos<br>
+        2. Drag thumbnail → slot<br>
+        3. Click slot → adjust position<br>
+        4. Use sliders or drag photo inside slot<br>
+        5. Scroll/pinch to zoom<br>
+        6. Pick a filter<br>
+        7. Download 5×7 for print
+      </div>
+    </div>
+
+  </div>
+</aside>
+
+<!-- CANVAS -->
+<main class="main">
+  <div class="canvas-wrap">
+    <div class="paper" id="paper"></div>
+  </div>
+</main>
+
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const COLS = 3, ROWS = 5;
+let photos = [];
+let slots = [];
+let selectedSlot = null;
+let activeFilter = 'none';
+let draggingPhotoSrc = null;
+let toastTimer = null;
+
+// Per-slot state: { src, filter, zoom, panX, panY, naturalW, naturalH }
+function defaultState() {
+  return { src: null, filter: 'none', zoom: 1, panX: 0, panY: 0, naturalW: 0, naturalH: 0 };
+}
+
+// ── BUILD PAPER ──
+const paper = document.getElementById('paper');
+
+function logoSVG() {
+  return `<svg viewBox="0 0 120 38" width="88" height="26" xmlns="http://www.w3.org/2000/svg">
+    <text x="34" y="14" font-family="Georgia,serif" font-size="12" fill="#5a4232" font-weight="700">Click</text>
+    <text x="30" y="27" font-family="Georgia,serif" font-size="12" fill="#5a4232" font-weight="700">Lounge</text>
+    <text x="32" y="35" font-family="Arial,sans-serif" font-size="5" fill="#9a8272" letter-spacing="3.5">STUDIO</text>
+    <rect x="4" y="8" width="24" height="17" rx="3" stroke="#7a5a3a" stroke-width="1.5" fill="none"/>
+    <circle cx="16" cy="16" r="4.5" stroke="#7a5a3a" stroke-width="1.2" fill="none"/>
+    <circle cx="16" cy="16" r="1.8" fill="#7a5a3a"/>
+    <rect x="10" y="4" width="7" height="5" rx="1.5" fill="#7a5a3a"/>
+    <circle cx="23" cy="11" r="1.2" fill="#7a5a3a"/>
+  </svg>`;
+}
+
+const logoStrip = document.createElement('div');
+logoStrip.className = 'logo-strip';
+for (let c = 0; c < COLS; c++) {
+  const lc = document.createElement('div');
+  lc.className = 'logo-cell';
+  lc.innerHTML = logoSVG();
+  logoStrip.appendChild(lc);
+}
+paper.appendChild(logoStrip);
+
+const colLefts = [9, 167, 325];
+
+for (let c = 0; c < COLS; c++) {
+  const col = document.createElement('div');
+  col.className = 'strip-col';
+  col.style.left = colLefts[c] + 'px';
+  col.style.width = '146px';
+
+  for (let r = 0; r < ROWS; r++) {
+    const idx = c * ROWS + r;
+
+    const slot = document.createElement('div');
+    slot.className = 'photo-slot';
+    slot.dataset.idx = idx;
+
+    // Placeholder
+    const ph = document.createElement('div');
+    ph.className = 'slot-placeholder';
+    ph.innerHTML = '<div class="sky"></div><div class="hill1"></div><div class="hill2"></div><div class="hill3"></div><div class="cloud1"></div>';
+    slot.appendChild(ph);
+
+    // Photo canvas (panning container)
+    const canvas = document.createElement('div');
+    canvas.className = 'slot-canvas';
+    const img = document.createElement('img');
+    img.alt = '';
+    canvas.appendChild(img);
+    slot.appendChild(canvas);
+
+    // Edit hint
+    const hint = document.createElement('div');
+    hint.className = 'slot-edit-hint';
+    hint.textContent = 'drag · scroll to zoom';
+    slot.appendChild(hint);
+
+    // Hover overlay
+    const ov = document.createElement('div');
+    ov.className = 'slot-overlay';
+    ov.innerHTML = '<span>📷</span>';
+    slot.appendChild(ov);
+
+    // Click to select
+    slot.addEventListener('click', e => {
+      if (!e.defaultPrevented) selectSlot(idx);
+    });
+
+    // Drag-drop from sidebar
+    slot.addEventListener('dragover', e => { e.preventDefault(); slot.classList.add('drag-over'); });
+    slot.addEventListener('dragleave', () => slot.classList.remove('drag-over'));
+    slot.addEventListener('drop', e => {
+      e.preventDefault(); slot.classList.remove('drag-over');
+      if (draggingPhotoSrc) { setSlotImage(idx, draggingPhotoSrc); showToast('✓ Photo placed — drag inside to reframe'); }
+    });
+
+    // Pan by dragging inside slot
+    attachPanHandlers(slot, canvas, img, idx);
+
+    // Scroll to zoom
+    slot.addEventListener('wheel', e => {
+      if (!slots[idx] || !slots[idx].src) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      const st = slots[idx];
+      st.zoom = Math.max(0.5, Math.min(5, st.zoom + delta));
+      applyTransform(idx);
+      syncSliders(idx);
+    }, { passive: false });
+
+    // Touch pinch-zoom
+    attachTouchHandlers(slot, idx);
+
+    col.appendChild(slot);
+    slots.push({ el: slot, canvas, img, ph, ...defaultState() });
+  }
+
+  paper.insertBefore(col, logoStrip);
+}
+
+// ── PAN DRAG ──
+function attachPanHandlers(slot, canvas, img, idx) {
+  let dragging = false, startX, startY, startPanX, startPanY;
+
+  canvas.addEventListener('mousedown', e => {
+    if (!slots[idx].src) return;
+    e.preventDefault();
+    dragging = true;
+    startX = e.clientX; startY = e.clientY;
+    startPanX = slots[idx].panX; startPanY = slots[idx].panY;
+    canvas.style.cursor = 'grabbing';
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    slots[idx].panX = startPanX + dx;
+    slots[idx].panY = startPanY + dy;
+    applyTransform(idx);
+    syncSliders(idx);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (dragging) { dragging = false; canvas.style.cursor = 'grab'; }
+  });
+
+  canvas.style.cursor = 'grab';
+}
+
+// ── TOUCH PINCH ──
+function attachTouchHandlers(slot, idx) {
+  let lastDist = null, lastMidX, lastMidY, startPanX, startPanY;
+  let touchStartX, touchStartY, singleTouch = false;
+
+  slot.addEventListener('touchstart', e => {
+    if (!slots[idx].src) return;
+    if (e.touches.length === 1) {
+      singleTouch = true;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      startPanX = slots[idx].panX;
+      startPanY = slots[idx].panY;
+    } else {
+      singleTouch = false;
+      lastDist = getTouchDist(e.touches);
+      startPanX = slots[idx].panX;
+      startPanY = slots[idx].panY;
+    }
+  }, { passive: true });
+
+  slot.addEventListener('touchmove', e => {
+    if (!slots[idx].src) return;
+    e.preventDefault();
+    if (e.touches.length === 1 && singleTouch) {
+      slots[idx].panX = startPanX + (e.touches[0].clientX - touchStartX);
+      slots[idx].panY = startPanY + (e.touches[0].clientY - touchStartY);
+      applyTransform(idx); syncSliders(idx);
+    } else if (e.touches.length === 2) {
+      const dist = getTouchDist(e.touches);
+      if (lastDist) {
+        const ratio = dist / lastDist;
+        slots[idx].zoom = Math.max(0.5, Math.min(5, slots[idx].zoom * ratio));
+      }
+      lastDist = dist;
+      applyTransform(idx); syncSliders(idx);
+    }
+  }, { passive: false });
+
+  slot.addEventListener('touchend', () => { lastDist = null; singleTouch = false; });
+}
+
+function getTouchDist(touches) {
+  const dx = touches[0].clientX - touches[1].clientX;
+  const dy = touches[0].clientY - touches[1].clientY;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+// ── TRANSFORM ──
+function applyTransform(idx) {
+  const s = slots[idx];
+  const slotW = s.el.offsetWidth || 142;
+  const slotH = s.el.offsetHeight || 100;
+
+  // Base: scale image to cover the slot
+  const baseScale = Math.max(slotW / s.naturalW, slotH / s.naturalH);
+  const scale = baseScale * s.zoom;
+
+  const scaledW = s.naturalW * scale;
+  const scaledH = s.naturalH * scale;
+
+  // Clamp pan so image always covers the slot (no black edges)
+  const minX = Math.min(0, slotW - scaledW);
+  const maxX = 0;
+  const minY = Math.min(0, slotH - scaledH);
+  const maxY = 0;
+
+  s.panX = Math.max(minX, Math.min(maxX, s.panX));
+  s.panY = Math.max(minY, Math.min(maxY, s.panY));
+
+  s.img.style.width = scaledW + 'px';
+  s.img.style.height = scaledH + 'px';
+  s.img.style.left = s.panX + 'px';
+  s.img.style.top = s.panY + 'px';
+}
+
+// ── SELECT SLOT ──
+function selectSlot(idx) {
+  if (selectedSlot !== null) {
+    slots[selectedSlot].el.classList.remove('selected', 'editing');
+  }
+  selectedSlot = idx;
+  const s = slots[idx];
+  s.el.classList.add('selected');
+  if (s.src) s.el.classList.add('editing');
+
+  updateSelectedInfo();
+  syncSliders(idx);
+
+  const hasPhoto = !!s.src;
+  document.getElementById('adjustPanel').style.opacity = hasPhoto ? '1' : '.4';
+  document.getElementById('adjustPanel').style.pointerEvents = hasPhoto ? 'auto' : 'none';
+}
+
+function updateSelectedInfo() {
+  const el = document.getElementById('selectedInfo');
+  if (selectedSlot === null) { el.textContent = 'Click a slot to select it'; el.classList.remove('has-slot'); return; }
+  const col = Math.floor(selectedSlot / ROWS) + 1;
+  const row = (selectedSlot % ROWS) + 1;
+  el.textContent = `Strip ${col} · Photo ${row} ${slots[selectedSlot].src ? '(drag to reframe)' : '(empty)'}`;
+  el.classList.add('has-slot');
+}
+
+// ── SLIDERS SYNC ──
+function syncSliders(idx) {
+  if (idx !== selectedSlot) return;
+  const s = slots[idx];
+  document.getElementById('zoomSlider').value = Math.round(s.zoom * 100);
+  document.getElementById('zoomVal').textContent = Math.round(s.zoom * 100) + '%';
+  document.getElementById('panXSlider').value = Math.round(s.panX);
+  document.getElementById('panXVal').textContent = Math.round(s.panX);
+  document.getElementById('panYSlider').value = Math.round(s.panY);
+  document.getElementById('panYVal').textContent = Math.round(s.panY);
+}
+
+document.getElementById('zoomSlider').addEventListener('input', function() {
+  if (selectedSlot === null || !slots[selectedSlot].src) return;
+  slots[selectedSlot].zoom = this.value / 100;
+  document.getElementById('zoomVal').textContent = this.value + '%';
+  applyTransform(selectedSlot);
+  syncSliders(selectedSlot);
+});
+
+document.getElementById('panXSlider').addEventListener('input', function() {
+  if (selectedSlot === null || !slots[selectedSlot].src) return;
+  slots[selectedSlot].panX = parseFloat(this.value);
+  document.getElementById('panXVal').textContent = this.value;
+  applyTransform(selectedSlot);
+});
+
+document.getElementById('panYSlider').addEventListener('input', function() {
+  if (selectedSlot === null || !slots[selectedSlot].src) return;
+  slots[selectedSlot].panY = parseFloat(this.value);
+  document.getElementById('panYVal').textContent = this.value;
+  applyTransform(selectedSlot);
+});
+
+function resetAdjust() {
+  if (selectedSlot === null) return;
+  const s = slots[selectedSlot];
+  s.zoom = 1; s.panX = 0; s.panY = 0;
+  applyTransform(selectedSlot);
+  syncSliders(selectedSlot);
+  showToast('Position reset');
+}
+
+function fitToSlot() {
+  if (selectedSlot === null || !slots[selectedSlot].src) return;
+  const s = slots[selectedSlot];
+  s.zoom = 1; s.panX = 0; s.panY = 0;
+  applyTransform(selectedSlot);
+  syncSliders(selectedSlot);
+  showToast('Fitted to slot');
+}
+
+// ── SET IMAGE ──
+function setSlotImage(idx, src) {
+  const s = slots[idx];
+  s.src = src;
+  s.zoom = 1; s.panX = 0; s.panY = 0;
+
+  const tempImg = new Image();
+  tempImg.onload = () => {
+    s.naturalW = tempImg.naturalWidth;
+    s.naturalH = tempImg.naturalHeight;
+    s.img.src = src;
+    s.canvas.style.display = 'block';
+    s.ph.style.display = 'none';
+    s.el.classList.add('has-photo');
+    applySlotFilter(idx, s.filter !== 'none' ? s.filter : activeFilter);
+    // slight delay to get layout dimensions
+    requestAnimationFrame(() => { applyTransform(idx); });
+    if (idx === selectedSlot) {
+      s.el.classList.add('editing');
+      syncSliders(idx);
+      document.getElementById('adjustPanel').style.opacity = '1';
+      document.getElementById('adjustPanel').style.pointerEvents = 'auto';
+      updateSelectedInfo();
+    }
+  };
+  tempImg.src = src;
+}
+
+function applySlotFilter(idx, f) {
+  slots[idx].filter = f;
+  slots[idx].img.style.filter = f === 'none' ? '' : f;
+}
+
+function clearSelected() {
+  if (selectedSlot === null) { showToast('Select a slot first'); return; }
+  const s = slots[selectedSlot];
+  s.img.src = ''; s.canvas.style.display = 'none'; s.ph.style.display = 'block';
+  s.el.classList.remove('has-photo', 'editing');
+  Object.assign(s, defaultState());
+  document.getElementById('adjustPanel').style.opacity = '.4';
+  document.getElementById('adjustPanel').style.pointerEvents = 'none';
+  updateSelectedInfo();
+  showToast('Slot cleared');
+}
+
+function clearAll() {
+  if (!confirm('Clear all photos from the strip?')) return;
+  slots.forEach((s, i) => {
+    s.img.src = ''; s.canvas.style.display = 'none'; s.ph.style.display = 'block';
+    s.el.classList.remove('selected', 'has-photo', 'editing', 'drag-over');
+    Object.assign(s, defaultState());
+  });
+  selectedSlot = null;
+  document.getElementById('adjustPanel').style.opacity = '.4';
+  document.getElementById('adjustPanel').style.pointerEvents = 'none';
+  updateSelectedInfo();
+  showToast('All slots cleared');
+}
+
+function applyFilterToAll() {
+  let count = 0;
+  slots.forEach((s, i) => { if (s.src) { applySlotFilter(i, activeFilter); count++; } });
+  showToast(count > 0 ? `Filter applied to ${count} slot${count > 1 ? 's' : ''}` : 'No photos to filter');
+}
+
+// ── FILTERS ──
+document.querySelectorAll('.filter-pill').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeFilter = btn.dataset.filter;
+    if (selectedSlot !== null && slots[selectedSlot].src) {
+      applySlotFilter(selectedSlot, activeFilter);
+      showToast('Filter applied');
+    } else {
+      showToast('Filter ready — select a filled slot');
+    }
+  });
+});
+
+// ── UPLOAD ──
+document.getElementById('fileInput').addEventListener('change', e => handleFiles(e.target.files));
+const uploadZone = document.getElementById('uploadZone');
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => { e.preventDefault(); uploadZone.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
+
+function handleFiles(files) {
+  Array.from(files).forEach(f => {
+    if (!f.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      photos.push(ev.target.result);
+      renderThumbs();
+      const emptyIdx = slots.findIndex(s => !s.src);
+      if (emptyIdx >= 0) setSlotImage(emptyIdx, ev.target.result);
+    };
+    reader.readAsDataURL(f);
+  });
+}
+
+function renderThumbs() {
+  const grid = document.getElementById('thumbGrid');
+  grid.innerHTML = '';
+  if (!photos.length) { grid.innerHTML = '<div class="no-photos">No photos yet.<br>Upload above ↑</div>'; return; }
+  photos.forEach((src, i) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'thumb-wrap';
+    wrap.draggable = true;
+    const img = document.createElement('img'); img.src = src; img.alt = 'Photo ' + (i + 1);
+    const del = document.createElement('button'); del.className = 'thumb-del'; del.textContent = '×';
+    del.onclick = e => { e.stopPropagation(); photos.splice(i, 1); renderThumbs(); };
+    wrap.appendChild(img); wrap.appendChild(del);
+    wrap.addEventListener('dragstart', () => { draggingPhotoSrc = src; });
+    wrap.addEventListener('dragend', () => { draggingPhotoSrc = null; });
+    wrap.addEventListener('click', () => {
+      if (selectedSlot !== null) { setSlotImage(selectedSlot, src); showToast('✓ Photo placed — drag to reframe'); }
+      else showToast('Select a slot first, then click a photo');
+    });
+    grid.appendChild(wrap);
+  });
+}
+
+// ── DOWNLOAD ──
+async function downloadStrip() {
+  showToast('Preparing high-res download…', 4000);
+  const prevSel = selectedSlot;
+  slots.forEach(s => s.el.classList.remove('selected', 'editing', 'drag-over'));
+  selectedSlot = null;
+
+  // Temporarily disable border-radius on slot canvases for html2canvas
+  try {
+    const canvas = await html2canvas(paper, {
+      scale: 3,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: '#f8f6f2',
+      logging: false,
+      onclone: (doc) => {
+        // Ensure transforms render correctly
+        doc.querySelectorAll('.slot-canvas img').forEach(img => {
+          img.style.transform = '';
+        });
+      }
+    });
+    const link = document.createElement('a');
+    link.download = 'click-lounge-photo-strip-5x7.png';
+    link.href = canvas.toDataURL('image/png', 1.0);
+    link.click();
+    showToast('🎉 Downloaded! Ready for 5×7 print.');
+  } catch (err) {
+    showToast('Download failed. Try again.');
+    console.error(err);
+  }
+
+  if (prevSel !== null) { slots[prevSel].el.classList.add('selected'); if (slots[prevSel].src) slots[prevSel].el.classList.add('editing'); selectedSlot = prevSel; }
+}
+
+// ── TOAST ──
+function showToast(msg, dur = 2500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), dur);
+}
+
+showToast('Upload photos → drag to slots → drag inside slot to reframe', 4000);
+</script>
+</body>
+</html>
